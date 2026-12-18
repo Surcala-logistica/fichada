@@ -246,7 +246,9 @@ $("pkCancel").onclick=()=>$("veloPk").style.display="none";
 function tic(){
   const d=new Date();
   $("hora").textContent=d.toLocaleTimeString("es-AR",{hour12:false,timeZone:"America/Argentina/Buenos_Aires"});
-  $("fecha").textContent=d.toLocaleDateString("es-AR",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric",timeZone:"America/Argentina/Buenos_Aires"});
+  const f=d.toLocaleDateString("es-AR",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric",timeZone:"America/Argentina/Buenos_Aires"});
+  if(tic.dia && tic.dia!==f && PIN){ $("selRep").value=""; $("selCho").value=""; EST=null; refrescarPicks(); pintarEstado(); cargarHoy(); }
+  tic.dia=f; $("fecha").textContent=f;
 }
 
 async function entrar(pin){
