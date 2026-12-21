@@ -130,6 +130,23 @@
   </div>
 </div>
 
+<div class="velo" id="veloSin">
+  <div class="modal">
+    <h2>Fin de tarea</h2>
+    <p id="sinInfo"></p>
+    <div style="font-size:17px;font-weight:600;margin:0 0 12px">¿Tuvo algún siniestro para reportar?</div>
+    <div class="acciones" style="margin-bottom:12px">
+      <button class="sec" id="sinNo" style="border:2px solid #2E7D5B;color:#2E7D5B">No</button>
+      <button class="sec" id="sinSi" style="border:2px solid #A63D3D;color:#A63D3D">Sí</button>
+    </div>
+    <div id="sinBox" style="display:none">
+      <label for="sinDet">¿Qué pasó? (dónde, qué se dañó, si hubo heridos)</label>
+      <textarea id="sinDet" rows="4" style="width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #C9D2DE;border-radius:10px;margin-bottom:12px;resize:vertical"></textarea>
+    </div>
+    <div class="acciones"><button class="sec" id="sinCancel">Cancelar</button><button class="pri" id="sinOk">Confirmar fin de tarea</button></div>
+  </div>
+</div>
+
 <div class="velo" id="veloAy">
   <div class="modal">
     <h2>Salida a reparto</h2>
@@ -303,6 +320,7 @@ async function cargarHoy(){
       const izq=document.createElement("div"); izq.textContent=`${r.reparto} · ${r.evento}`;
       const sm=document.createElement("small"); sm.textContent=[r.chofer, r.patente, r.ayudantes?("Ayud.: "+r.ayudantes):""].filter(Boolean).join(" · ");
       izq.appendChild(sm);
+      if(r.siniestro){ const w=document.createElement("small"); w.style.color="#A63D3D"; w.style.fontWeight="600"; w.textContent="⚠ "+r.siniestro; izq.appendChild(w); }
       const h=document.createElement("div"); h.className="hora"; h.textContent=r.hora;
       div.append(izq,h); div.style.cursor="pointer";
       div.onclick=()=>{ $("selRep").value=r.reparto; cargarEstado(); window.scrollTo({top:0,behavior:"smooth"}); };
@@ -311,7 +329,7 @@ async function cargarHoy(){
   }catch(e){ $("lista").innerHTML='<div class="vacio">No se pudieron cargar las marcas.</div>'; }
 }
 
-async function registrar(evento, ay1=null, ay2=null, patente=null){
+async function registrar(evento, ay1=null, ay2=null, patente=null, siniestro=null, detalle=null){
   if(ocupado) return;
   const rep=$("selRep").value, cho=$("selCho").value;
   if(!rep){ toast("Elegí el reparto primero", false); return; }
@@ -319,7 +337,7 @@ async function registrar(evento, ay1=null, ay2=null, patente=null){
   ocupado=true; document.querySelectorAll(".btn").forEach(b=>b.disabled=true);
   try{
     const r = await rpc("registrar_marca",{p_pin:PIN,p_reparto:rep,p_chofer:cho,p_evento:evento,
-      p_ayudante1:ay1||null,p_ayudante2:ay2||null,p_hora_dispositivo:new Date().toISOString(),p_patente:patente});
+      p_ayudante1:ay1||null,p_ayudante2:ay2||null,p_hora_dispositivo:new Date().toISOString(),p_patente:patente,p_siniestro:siniestro,p_siniestro_detalle:detalle});
     toast(`${evento} registrada · ${rep}${r.patente?" · "+r.patente:""} · ${r.hora}`);
     $("selRep").value=""; $("selCho").value=""; EST=null; refrescarPicks(); pintarEstado();
     cargarHoy();
@@ -341,8 +359,30 @@ document.querySelectorAll(".btn").forEach(b=>b.addEventListener("click",()=>{
     $("patInfo").textContent=`${$("selRep").value} · ${$("selCho").value}. Elegí la patente del camión que se lleva hoy.`;
     $("selPat").value=""; refrescarPicks(); $("veloPat").style.display="flex"; return;
   }
+  if(ev==="Fin de tarea"){
+    if(!$("selRep").value){ toast("Elegí el reparto primero", false); return; }
+    if(!$("selCho").value){ toast("Elegí el chofer primero", false); return; }
+    $("sinInfo").textContent=`${$("selRep").value} · ${$("selCho").value}${EST&&EST.patente?" · "+EST.patente:""}`;
+    SIN=null; $("sinDet").value=""; $("sinBox").style.display="none"; marcarSin();
+    $("veloSin").style.display="flex"; return;
+  }
   registrar(ev);
 }));
+let SIN=null;
+function marcarSin(){
+  $("sinSi").style.background=SIN===true?"#A63D3D":"#fff"; $("sinSi").style.color=SIN===true?"#fff":"#A63D3D";
+  $("sinNo").style.background=SIN===false?"#2E7D5B":"#fff"; $("sinNo").style.color=SIN===false?"#fff":"#2E7D5B";
+}
+$("sinSi").onclick=()=>{ SIN=true; marcarSin(); $("sinBox").style.display="block"; setTimeout(()=>$("sinDet").focus(),50); };
+$("sinNo").onclick=()=>{ SIN=false; marcarSin(); $("sinBox").style.display="none"; };
+$("sinCancel").onclick=()=>$("veloSin").style.display="none";
+$("sinOk").onclick=()=>{
+  if(SIN===null){ toast("Respondé si hubo algún siniestro", false); return; }
+  const det=$("sinDet").value.trim();
+  if(SIN && det.length<5){ toast("Contá brevemente qué pasó", false); return; }
+  $("veloSin").style.display="none";
+  registrar("Fin de tarea", null, null, null, SIN, SIN?det:null);
+};
 $("patCancel").onclick=()=>$("veloPat").style.display="none";
 $("patOk").onclick=()=>{
   const pt=$("selPat").value;
@@ -373,10 +413,10 @@ $("expCancel").onclick=()=>$("veloExp").style.display="none";
 $("expOk").onclick=async()=>{
   try{
     const rows=await rpc("exportar",{p_pin:$("expPin").value,p_desde:$("expDesde").value,p_hasta:$("expHasta").value});
-    const cab=["Fecha","Reparto","Patente","Chofer","Inicio del día","Salida a Rep","Entrada de Rep","Fin de tarea","Sale Rep","Ayudante 1","Ayudante 2"];
+    const cab=["Fecha","Reparto","Patente","Chofer","Inicio del día","Salida a Rep","Entrada de Rep","Fin de tarea","Sale Rep","Ayudante 1","Ayudante 2","Siniestro","Detalle siniestro"];
     const esc=v=>{v=(v??"").toString(); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
     const fecha=s=>{const [y,m,d]=s.split("-"); return `${d}/${m}/${y}`;};
-    const lineas=[cab.join(";")].concat(rows.map(r=>[fecha(r.fecha),r.reparto,r.patente,r.chofer,r.inicio_dia,r.salida_a_rep,r.entrada_de_rep,r.fin_tarea,r.sale_rep,r.ayudante1,r.ayudante2].map(esc).join(";")));
+    const lineas=[cab.join(";")].concat(rows.map(r=>[fecha(r.fecha),r.reparto,r.patente,r.chofer,r.inicio_dia,r.salida_a_rep,r.entrada_de_rep,r.fin_tarea,r.sale_rep,r.ayudante1,r.ayudante2,r.siniestro,r.siniestro_detalle].map(esc).join(";")));
     const blob=new Blob(["\ufeff"+lineas.join("\r\n")],{type:"text/csv;charset=utf-8"});
     const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
     a.download=`fichaje_${$("expDesde").value}_a_${$("expHasta").value}.csv`; a.click();
