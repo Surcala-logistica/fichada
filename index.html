@@ -214,6 +214,7 @@ function llenar(sel, items, primero){
   items.forEach(n=>{const x=document.createElement("option"); x.value=n; x.textContent=n; sel.appendChild(x);});
 }
 
+let BLOQ={};
 let TITULAR={};
 const RX_PAT=/^([A-Z]{3}[0-9]{3}|[A-Z]{2}[0-9]{3}[A-Z]{2})$/;
 function llenarRepartos(sel, items){
@@ -242,6 +243,7 @@ function pintarPk(){
     if(!o.value && (pkSel.id==="selCho" || pkSel.id==="selPat")) return;
     if(o.value && q && !sinTildes(o.textContent).includes(q)) return;
     const d=document.createElement("div"); d.textContent=o.textContent; if(!o.value) d.className="sin";
+    if(o.dataset.bloq){ d.style.color="#A63D3D"; d.style.opacity=".75"; d.onclick=()=>toast(o.value+" no está habilitado para manejar: "+BLOQ[o.value]+". Elegí otro chofer.",false); cont.appendChild(d); return; }
     d.onclick=()=>{ pkSel.value=o.value; $("veloPk").style.display="none"; refrescarPicks(); };
     cont.appendChild(d); if(o.value) n++;
   });
@@ -273,6 +275,7 @@ async function entrar(pin){
   PIN=pin; guardado("fichaje_pin",pin);
   llenarRepartos($("selRep"), l.repartos);
   llenar($("selCho"), l.choferes, "Elegí el chofer");
+  BLOQ={}; (l.bloqueados||[]).forEach(b=>{ BLOQ[b.nombre]=b.motivo; const x=document.createElement("option"); x.value=b.nombre; x.textContent=b.nombre+" · NO HABILITADO"; x.dataset.bloq="1"; $("selCho").appendChild(x); });
   llenar($("ay1"), l.ayudantes, "Sin ayudante");
   llenar($("ay2"), l.ayudantes, "Sin ayudante");
   llenar($("selPat"), l.camiones||[], "Elegí la patente");
@@ -300,7 +303,7 @@ function pintarEstado(){
 }
 async function cargarEstado(){
   const rep=$("selRep").value; EST=null;
-  $("selCho").value=TITULAR[rep]||""; refrescarPicks(); pintarEstado();
+  $("selCho").value=TITULAR[rep]||""; { const v=$("selCho").value; if(v&&BLOQ[v]){ $("selCho").value=""; toast(v+" no está habilitado para manejar ("+BLOQ[v]+"). Elegí otro chofer.",false); } } refrescarPicks(); pintarEstado();
   if(!rep) return;
   try{
     const e=await rpc("estado_reparto",{p_pin:PIN,p_reparto:rep});
